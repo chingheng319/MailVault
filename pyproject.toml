@@ -1,6 +1,6 @@
 [project]
 name = "mailvault"
-version = "0.3.0"
+version = "0.3.1"
 description = "Local-First enterprise email archiving, deduplication, policy engine, and full-text search system."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -78,7 +78,7 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "MailVault",
             "CFBundleDisplayName": "MailVault 敦陽科技",
-            "CFBundleShortVersionString": "0.3.0",
+            "CFBundleShortVersionString": "0.3.1",
             "NSHighResolutionCapable": True,
             "NSAppleEventsUsageDescription": "MailVault 需要透過系統自動化介面讀取本機 Apple 郵件或 Outlook 進行郵件歸檔與開啟回覆草稿。",
         },
