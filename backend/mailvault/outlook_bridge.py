@@ -265,33 +265,6 @@ on run argv
 end run
 '''
 
-_WIN_LIST_FOLDERS = r'''
-param([string]$TargetEmail = "")
-try {
-    $outlook = New-Object -ComObject Outlook.Application
-    $ns = $outlook.GetNamespace("MAPI")
-    $root = $null
-    if ($TargetEmail -ne "") {
-        foreach ($acc in $ns.Accounts) {
-            if ($acc.SmtpAddress -ieq $TargetEmail) {
-                $root = $acc.DeliveryStore.GetRootFolder()
-                break
-            }
-        }
-    }
-    if ($null -eq $root) { $root = $ns.DefaultStore.GetRootFolder() }
-    $res = @()
-    foreach ($f in $root.Folders) {
-        if ($f.DefaultItemType -eq 0) { # olMailItem
-            $res += @{ name = $f.Name; count = $f.Items.Count }
-        }
-    }
-    $res | ConvertTo-Json -Depth 3 -Compress
-} catch {
-    Write-Output ("ERR:" + $_.Exception.Message)
-}
-'''
-
 
 @dataclass
 class OutlookSyncResult:
@@ -498,9 +471,21 @@ on run argv
 end run
 '''
 
-_WIN_LIST_ACCOUNTS = r'''
+_WIN_OUTLOOK_HELPER = r'''
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+function Get-OutlookApp {
+    try {
+        return [System.Runtime.InteropServices.Marshal]::GetActiveObject("Outlook.Application")
+    } catch {
+        return New-Object -ComObject Outlook.Application
+    }
+}
+'''
+
+_WIN_LIST_ACCOUNTS = _WIN_OUTLOOK_HELPER + r'''
 try {
-    $outlook = New-Object -ComObject Outlook.Application
+    $outlook = Get-OutlookApp
     $ns = $outlook.GetNamespace("MAPI")
     $res = @()
     foreach ($acc in $ns.Accounts) {
@@ -509,33 +494,83 @@ try {
                 email = $acc.SmtpAddress
                 name = $acc.DisplayName
                 kind = "Outlook"
+                source = "outlook"
             }
         }
     }
-    $res | ConvertTo-Json -Depth 3 -Compress
+    if ($res.Count -eq 0) { Write-Output "[]" }
+    else { ConvertTo-Json -InputObject @($res) -Depth 3 -Compress }
+} catch {
+    Write-Output ("ERR:" + $_.Exception.Message)
+}
+'''
+
+_WIN_LIST_FOLDERS = r'''
+param([string]$TargetEmail = "")
+''' + _WIN_OUTLOOK_HELPER + r'''
+try {
+    $outlook = Get-OutlookApp
+    $ns = $outlook.GetNamespace("MAPI")
+    $root = $null
+    if ($TargetEmail -ne "") {
+        foreach ($acc in $ns.Accounts) {
+            if ($acc.SmtpAddress -ieq $TargetEmail) {
+                $root = $acc.DeliveryStore.GetRootFolder()
+                break
+            }
+        }
+    }
+    if ($null -eq $root) { $root = $ns.DefaultStore.GetRootFolder() }
+    $res = @()
+    foreach ($f in $root.Folders) {
+        try {
+            if ($f.DefaultItemType -eq 0) {
+                $cnt = $f.Items.Count
+                if ($cnt -gt 0) {
+                    $res += @{ name = $f.Name; count = $cnt }
+                }
+            }
+        } catch {}
+    }
+    if ($res.Count -eq 0) { Write-Output "[]" }
+    else { ConvertTo-Json -InputObject @($res) -Depth 3 -Compress }
 } catch {
     Write-Output ("ERR:" + $_.Exception.Message)
 }
 '''
 
 _WIN_SYNC_SCRIPT = r'''
-param([int]$Limit = 50, [string]$TargetEmail = "")
+param([int]$Limit = 50, [string]$TargetEmail = "", [string]$FolderName = "")
+''' + _WIN_OUTLOOK_HELPER + r'''
 try {
-    $outlook = New-Object -ComObject Outlook.Application
+    $outlook = Get-OutlookApp
     $ns = $outlook.GetNamespace("MAPI")
-    $inbox = $null
+    $store = $null
     if ($TargetEmail -ne "") {
         foreach ($acc in $ns.Accounts) {
             if ($acc.SmtpAddress -ieq $TargetEmail) {
-                $inbox = $acc.DeliveryStore.GetDefaultFolder(6)
+                $store = $acc.DeliveryStore
                 break
             }
         }
     }
-    if ($null -eq $inbox) {
-        $inbox = $ns.GetDefaultFolder(6)
+    if ($null -eq $store) { $store = $ns.DefaultStore }
+
+    $targetFolder = $null
+    if ($FolderName -ne "") {
+        $root = $store.GetRootFolder()
+        foreach ($f in $root.Folders) {
+            if ($f.Name -eq $FolderName) {
+                $targetFolder = $f
+                break
+            }
+        }
     }
-    $items = $inbox.Items
+    if ($null -eq $targetFolder) {
+        $targetFolder = $store.GetDefaultFolder(6)
+    }
+
+    $items = $targetFolder.Items
     $items.Sort("[ReceivedTime]", $true)
     $results = @()
     $count = 0
@@ -573,11 +608,38 @@ try {
         }
         $count++
     }
-    $results | ConvertTo-Json -Depth 5 -Compress
+    if ($results.Count -eq 0) { Write-Output "[]" }
+    else { ConvertTo-Json -InputObject @($results) -Depth 5 -Compress }
 } catch {
     Write-Output ("ERR:" + $_.Exception.Message)
 }
 '''
+
+
+def _run_ps1(script_text: str, args: list[str] | None = None, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    """Run a PowerShell script via a UTF-8 temp .ps1 file so param(...) and Unicode work reliably."""
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".ps1", encoding="utf-8-sig", delete=False
+    ) as tf:
+        tf.write(script_text)
+        ps1_path = tf.name
+    try:
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
+        if args:
+            cmd.extend(args)
+        return subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    finally:
+        try:
+            Path(ps1_path).unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def detect_platform_info() -> dict[str, str]:
@@ -664,15 +726,10 @@ def list_outlook_accounts() -> dict[str, Any]:
 
     if sys_name == "Windows":
         try:
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", _WIN_LIST_ACCOUNTS],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
+            proc = _run_ps1(_WIN_LIST_ACCOUNTS, timeout=20)
             out = (proc.stdout or "").strip()
             if not out or out.startswith("ERR:"):
-                return {"ok": False, "accounts": [], "message": "無法讀取 Windows Outlook 帳號"}
+                return {"ok": False, "accounts": [], "message": out or proc.stderr.strip() or "無法讀取 Windows Outlook 帳號"}
             parsed = json.loads(out)
             if isinstance(parsed, dict):
                 parsed = [parsed]
@@ -791,12 +848,7 @@ def list_outlook_folders(account_email: str = "", source: str = "auto") -> dict[
 
     if sys_name == "Windows":
         try:
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", _WIN_LIST_FOLDERS, "-TargetEmail", clean_email],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
+            proc = _run_ps1(_WIN_LIST_FOLDERS, ["-TargetEmail", clean_email], timeout=20)
             out = (proc.stdout or "").strip()
             if proc.returncode == 0 and out and not out.startswith("ERR:"):
                 raw = json.loads(out)
@@ -811,6 +863,13 @@ def list_outlook_folders(account_email: str = "", source: str = "auto") -> dict[
                     }
                     for f in raw
                 ]
+                folders.sort(
+                    key=lambda x: (
+                        0 if x["recommended"] else (2 if x["is_system_junk"] else 1),
+                        -x["count"],
+                        x["name"],
+                    )
+                )
                 return {"ok": True, "folders": folders}
         except Exception as exc:
             return {"ok": False, "folders": [], "message": str(exc)}
@@ -864,7 +923,36 @@ def start_background_sync(
                 if source == "apple_mail":
                     return
 
-            # Fallback to single-shot sync (Windows COM or Legacy Mac Outlook)
+            if sys_name == "Windows":
+                total_imp = 0
+                total_skip = 0
+                for f_name in selected_folders:
+                    if state.cancel_requested:
+                        break
+                    state.message = f"[{f_name or 'Inbox'}] 正在同步 Windows Outlook..."
+                    res = _sync_windows_outlook(
+                        db,
+                        limit=limit,
+                        account_email=account_email,
+                        folder_name=f_name,
+                        on_archived=on_archived,
+                    )
+                    if not res.ok:
+                        state.ok = False
+                        state.message = res.message
+                        state.hint = res.hint
+                        return
+                    total_imp += res.imported
+                    total_skip += res.skipped
+                    state.imported = total_imp
+                    state.skipped = total_skip
+                    state.processed = total_imp + total_skip
+                    state.total = state.processed
+                state.ok = True
+                state.message = f"Windows Outlook 同步完成：新增 {total_imp} 封、略過已歸檔 {total_skip} 封。"
+                return
+
+            # Fallback to single-shot sync (Legacy Mac Outlook)
             res = sync_from_local_outlook(
                 db,
                 limit=limit,
@@ -1031,8 +1119,9 @@ end run
 
 _WIN_COMPOSE_SCRIPT = r'''
 param([string]$Subject, [string]$ToAddr, [string]$BodyFile, [string]$AttListFile)
+''' + _WIN_OUTLOOK_HELPER + r'''
 try {
-    $outlook = New-Object -ComObject Outlook.Application
+    $outlook = Get-OutlookApp
     $mail = $outlook.CreateItem(0)
     $mail.Subject = $Subject
     if ($ToAddr -ne "") { $mail.To = $ToAddr }
@@ -1135,12 +1224,9 @@ def compose_local_draft(db: MailVaultDB, message_id: str, mode: str = "forward")
         att_list_file = draft_dir / "atts.txt"
         att_list_file.write_text("\n".join(att_paths), encoding="utf-8")
         try:
-            proc = subprocess.run(
+            proc = _run_ps1(
+                _WIN_COMPOSE_SCRIPT,
                 [
-                    "powershell",
-                    "-NoProfile",
-                    "-Command",
-                    _WIN_COMPOSE_SCRIPT,
                     "-Subject",
                     subject,
                     "-ToAddr",
@@ -1150,8 +1236,6 @@ def compose_local_draft(db: MailVaultDB, message_id: str, mode: str = "forward")
                     "-AttListFile",
                     str(att_list_file),
                 ],
-                capture_output=True,
-                text=True,
                 timeout=30,
             )
             out = (proc.stdout or "").strip()
@@ -1445,37 +1529,37 @@ def _sync_windows_outlook(
     *,
     limit: int,
     account_email: str,
+    folder_name: str = "",
     on_archived: Callable[[str], None] | None,
 ) -> OutlookSyncResult:
     import base64
 
     timeout_sec = 600 if limit == 0 or limit > 500 else 180
     try:
-        proc = subprocess.run(
+        proc = _run_ps1(
+            _WIN_SYNC_SCRIPT,
             [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                _WIN_SYNC_SCRIPT,
                 "-Limit",
                 str(limit),
                 "-TargetEmail",
                 account_email,
+                "-FolderName",
+                folder_name,
             ],
-            capture_output=True,
-            text=True,
             timeout=timeout_sec,
         )
     except Exception as exc:
         return OutlookSyncResult(ok=False, platform="Windows", message=f"無法連線 Windows Outlook：{exc}")
 
     output = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
     if not output or output.startswith("ERR:"):
+        detail = output if output.startswith("ERR:") else stderr
         return OutlookSyncResult(
             ok=False,
             platform="Windows",
-            message="無法直接讀取本機 Outlook（請確認已開啟傳統版 Office Outlook）。",
-            hint="您也可以直接從 Outlook 把信件選取後「拖拉」進下方匯入框，一樣能一秒歸檔！",
+            message="無法直接讀取本機 Outlook（請確認已開啟傳統版 Office Outlook，非新版 New Outlook）。",
+            hint=f"技術詳情：{detail[:200]}" if detail else "您也可以直接從 Outlook 把信件選取後「拖拉」進下方匯入框！",
         )
 
     try:
@@ -1485,7 +1569,8 @@ def _sync_windows_outlook(
     except json.JSONDecodeError:
         return OutlookSyncResult(ok=False, platform="Windows", message="讀取 Outlook 資料格式異常。")
 
-    folder_label = f"Inbox ({account_email})" if account_email else "Inbox"
+    disp_folder = folder_name or "Inbox"
+    folder_label = f"{disp_folder} ({account_email})" if account_email else disp_folder
     imported = 0
     skipped = 0
     for it in items:
@@ -1530,6 +1615,7 @@ def _sync_windows_outlook(
             folder_name=folder_label,
             ews_item_id=f"win-com-{it.get('entry_id')}" if it.get("entry_id") else None,
             fallback_received_at=rec_dt,
+            defer_attachment_indexing=True,
         )
         if res.skipped:
             skipped += 1
