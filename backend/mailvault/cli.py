@@ -18,7 +18,6 @@ from rich.table import Table
 from mailvault.api import create_app
 from mailvault.config import resolve_data_dir
 from mailvault.db import MailVaultDB
-from mailvault.ews_client import ReadOnlyEwsClient
 from mailvault.importers import import_path
 from mailvault.policy_engine import PolicyEngine
 
@@ -105,6 +104,8 @@ def poc_sync(
     )
 
     console.print(f"[cyan]連線中 (純唯讀模式)：[/cyan] https://{server}/EWS/Exchange.asmx")
+    from mailvault.ews_client import ReadOnlyEwsClient
+
     t0 = time.perf_counter()
     client = ReadOnlyEwsClient(
         server=server,

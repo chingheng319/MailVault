@@ -47,8 +47,8 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 echo [2/3] Installing MailVault packages (first run takes 30-60s)...
-".venv\Scripts\python.exe" -m pip install --upgrade pip -q
-".venv\Scripts\python.exe" -m pip install -e . -q
+".venv\Scripts\python.exe" -m pip install --upgrade pip --disable-pip-version-check
+".venv\Scripts\python.exe" -m pip install -e . --disable-pip-version-check
 if errorlevel 1 goto :error
 
 echo [3/3] Creating Desktop shortcut and launching MailVault...

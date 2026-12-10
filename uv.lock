@@ -678,11 +678,10 @@ wheels = [
 
 [[package]]
 name = "mailvault"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
-    { name = "exchangelib" },
     { name = "fastapi" },
     { name = "openpyxl" },
     { name = "pypdf" },
@@ -701,11 +700,14 @@ dev = [
     { name = "pyinstaller" },
     { name = "pytest" },
 ]
+ews = [
+    { name = "exchangelib" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.1.7" },
-    { name = "exchangelib", specifier = ">=5.4.0" },
+    { name = "exchangelib", marker = "extra == 'ews'", specifier = ">=5.4.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27.0" },
     { name = "openpyxl", specifier = ">=3.1.5" },
@@ -720,7 +722,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.32.0" },
     { name = "zstandard", specifier = ">=0.23.0" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["ews", "dev"]
 
 [[package]]
 name = "markdown-it-py"
