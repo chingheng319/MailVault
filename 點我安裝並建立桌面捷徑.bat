@@ -8,15 +8,25 @@ echo ========================================================
 echo.
 
 set "PY_CMD="
-where py >nul 2>&1
-if %errorlevel%==0 (
-    py -3 --version >nul 2>&1
-    if %errorlevel%==0 set "PY_CMD=py -3"
-)
+        if not errorlevel 1 set "PY_CMD=%%C"
 if "%PY_CMD%"=="" (
-    where python >nul 2>&1
-    if %errorlevel%==0 set "PY_CMD=python"
-)
+    python3.12 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=python3.12"
+if "%PY_CMD%"=="" (
+    python3.13 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=python3.13"
+if "%PY_CMD%"=="" (
+    python3.11 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=python3.11"
+if "%PY_CMD%"=="" (
+    python3 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=python3"
+if "%PY_CMD%"=="" (
+    py -3 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=py -3"
+if "%PY_CMD%"=="" (
+    python --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=python"
 
 if "%PY_CMD%"=="" (
     echo [INFO] Official Python 3.12 not found.
@@ -24,13 +34,11 @@ if "%PY_CMD%"=="" (
     start "" "ms-windows-store://pdp/?ProductId=9NCVDN91XZQP"
     pause
     exit /b 0
-)
 
 echo [1/3] Creating virtual environment using %PY_CMD% ...
 if not exist ".venv\Scripts\python.exe" (
     %PY_CMD% -m venv .venv
     if errorlevel 1 goto :error
-)
 
 echo [2/3] Installing MailVault packages (first run takes 30-60s)...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip -q
