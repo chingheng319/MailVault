@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release version tag (e.g. v0.3.0)"
+        description: "Release version tag (e.g. v0.3.1)"
         required: true
-        default: "v0.3.0"
+        default: "v0.3.1"
 
 permissions:
   contents: write
@@ -24,31 +24,29 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
 
-      - name: Install Python 3.12 & dependencies
+      - name: Install Python 3.12 & run tests
         run: |
           uv python install 3.12
           uv sync --extra dev
+          uv run pytest -v
 
-      - name: Run unit tests
-        run: uv run pytest -v
-
-      - name: Generate Windows icon
-        run: uv run python packaging/make_icons.py
-
-      - name: Build Windows MailVault.exe with PyInstaller
-        run: uv run pyinstaller --noconfirm --clean packaging/mailvault.spec
-
-      - name: Add desktop shortcut helper & zip
+      - name: Package Windows 11 No-Block Installer Zip
         shell: pwsh
         run: |
-          Copy-Item packaging/create_windows_shortcut.bat "dist/MailVault/點我建立桌面捷徑.bat"
-          Compress-Archive -Path "dist/MailVault/*" -DestinationPath "dist/MailVault-Windows.zip" -Force
+          New-Item -ItemType Directory -Force -Path "dist/MailVault-Windows11" | Out-Null
+          Copy-Item -Recurse "backend" "dist/MailVault-Windows11/backend"
+          Copy-Item -Recurse "packaging" "dist/MailVault-Windows11/packaging"
+          Copy-Item "pyproject.toml" "dist/MailVault-Windows11/"
+          Copy-Item "README.md" "dist/MailVault-Windows11/"
+          Copy-Item "點我安裝並建立桌面捷徑.bat" "dist/MailVault-Windows11/"
+          Get-ChildItem -Path "dist/MailVault-Windows11" -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+          Compress-Archive -Path "dist/MailVault-Windows11/*" -DestinationPath "dist/MailVault-Windows11.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: MailVault-Windows
-          path: dist/MailVault-Windows.zip
+          path: dist/MailVault-Windows11.zip
 
   build-macos:
     runs-on: macos-latest
@@ -111,5 +109,5 @@ jobs:
           name: MailVault ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           files: |
-            artifacts/MailVault-Windows/MailVault-Windows.zip
+            artifacts/MailVault-Windows/MailVault-Windows11.zip
             artifacts/MailVault-macOS/MailVault-macOS-AppleSilicon.zip
