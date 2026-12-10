@@ -360,3 +360,64 @@ def test_drop_folder_watcher(tmp_path: Path) -> None:
         assert (drop_dir / "已完成歸檔" / "quote.eml").exists()
         assert len(db.search("年度合約")) == 1
 
+
+def test_thunderbird_bridge_detection_and_sync(tmp_path: Path) -> None:
+    import mailbox
+    from mailvault.outlook_bridge import SyncJobState
+    from mailvault.thunderbird_bridge import (
+        list_thunderbird_accounts,
+        list_thunderbird_folders,
+        run_thunderbird_sync,
+    )
+
+    prof = tmp_path / "abcd1234.default-release"
+    acc_dir = prof / "ImapMail" / "mail.example.com"
+    acc_dir.mkdir(parents=True)
+    (prof / "prefs.js").write_text(
+        'user_pref("mail.account.account1.identities", "id1");\n'
+        'user_pref("mail.account.account1.server", "server1");\n'
+        'user_pref("mail.identity.id1.useremail", "sales@example.com");\n'
+        'user_pref("mail.server.server1.directory-rel", "[ProfD]ImapMail/mail.example.com");\n',
+        encoding="utf-8",
+    )
+
+    # Create sample INBOX and Sent mbox files
+    for fname, subj, mid in (
+        ("INBOX", "客戶報價需求單 #TB-901", "<tb-1@example.com>"),
+        ("Sent", "Re: 客戶報價需求單 #TB-901", "<tb-2@example.com>"),
+    ):
+        mb = mailbox.mbox(str(acc_dir / fname))
+        raw = _make_sample_eml(
+            message_id=mid,
+            subject=subj,
+            sender="Sales <sales@example.com>",
+            recipient="Client <c@client.com>",
+            body=f"Thunderbird 測試內文 {subj}",
+        )
+        mb.add(raw)
+        mb.close()
+        (acc_dir / f"{fname}.msf").write_text("", encoding="utf-8")
+
+    accounts = list_thunderbird_accounts(extra_profiles=[prof])
+    assert len(accounts) == 1
+    assert accounts[0]["email"] == "sales@example.com"
+
+    f_res = list_thunderbird_folders("sales@example.com", extra_profiles=[prof])
+    assert f_res["ok"] is True
+    assert {f["name"] for f in f_res["folders"]} == {"INBOX", "Sent"}
+
+    with MailVaultDB(tmp_path / "tb_vault") as db:
+        st = SyncJobState()
+        ok = run_thunderbird_sync(
+            db,
+            st,
+            limit=0,
+            account_email="sales@example.com",
+            folders=["INBOX", "Sent"],
+            extra_profiles=[prof],
+        )
+        assert ok is True
+        assert st.imported == 2
+        assert len(db.search("TB-901")) == 2
+
+

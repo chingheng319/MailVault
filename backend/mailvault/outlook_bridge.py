@@ -23,6 +23,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from mailvault.db import MailVaultDB
+from mailvault.thunderbird_bridge import (
+    list_thunderbird_accounts,
+    list_thunderbird_folders,
+    run_thunderbird_sync,
+)
 
 
 @dataclass
@@ -716,26 +721,45 @@ def list_outlook_accounts() -> dict[str, Any]:
         except Exception:
             pass
 
+        # 3. Also include Thunderbird accounts if installed on macOS
+        for tb in list_thunderbird_accounts():
+            key = (tb["email"].lower(), "thunderbird")
+            if key not in seen:
+                seen.add(key)
+                accounts.append(tb)
+
         if accounts:
             return {"ok": True, "accounts": accounts, "message": ""}
         return {
             "ok": False,
             "accounts": [],
-            "message": "未偵測到可讀取的信箱（請開啟 Apple 郵件或傳統版 Outlook）",
+            "message": "未偵測到可讀取的信箱（請開啟 Apple 郵件、Thunderbird 或傳統版 Outlook）",
         }
 
     if sys_name == "Windows":
+        accounts = []
+        # 1. Classic Office Outlook (COM)
         try:
             proc = _run_ps1(_WIN_LIST_ACCOUNTS, timeout=20)
             out = (proc.stdout or "").strip()
-            if not out or out.startswith("ERR:"):
-                return {"ok": False, "accounts": [], "message": out or proc.stderr.strip() or "無法讀取 Windows Outlook 帳號"}
-            parsed = json.loads(out)
-            if isinstance(parsed, dict):
-                parsed = [parsed]
-            return {"ok": True, "accounts": parsed, "message": ""}
-        except Exception as exc:
-            return {"ok": False, "accounts": [], "message": str(exc)}
+            if out and not out.startswith("ERR:"):
+                parsed = json.loads(out)
+                if isinstance(parsed, dict):
+                    parsed = [parsed]
+                accounts.extend(parsed)
+        except Exception:
+            pass
+
+        # 2. Thunderbird (works on Windows 11 even when only New Outlook is installed)
+        accounts.extend(list_thunderbird_accounts())
+
+        if accounts:
+            return {"ok": True, "accounts": accounts, "message": ""}
+        return {
+            "ok": False,
+            "accounts": [],
+            "message": "未偵測到傳統版 Outlook 或 Thunderbird 信箱",
+        }
 
     return {"ok": False, "accounts": [], "message": "不支援的作業系統"}
 
@@ -796,6 +820,9 @@ def list_outlook_folders(account_email: str = "", source: str = "auto") -> dict[
     """List mail folders and message counts for the selected account."""
     sys_name = platform.system()
     clean_email = (account_email or "").strip()
+
+    if source == "thunderbird":
+        return list_thunderbird_folders(account_email=clean_email)
 
     if sys_name == "Darwin" and source in {"apple_mail", "auto"}:
         try:
@@ -871,8 +898,12 @@ def list_outlook_folders(account_email: str = "", source: str = "auto") -> dict[
                     )
                 )
                 return {"ok": True, "folders": folders}
-        except Exception as exc:
-            return {"ok": False, "folders": [], "message": str(exc)}
+        except Exception:
+            pass
+        # Fallback to Thunderbird if Outlook COM is unavailable on Windows 11 (New Outlook)
+        tb_res = list_thunderbird_folders(account_email=clean_email)
+        if tb_res.get("ok"):
+            return tb_res
 
     return {"ok": False, "folders": []}
 
@@ -909,6 +940,17 @@ def start_background_sync(
 
     def _worker() -> None:
         try:
+            if source == "thunderbird":
+                run_thunderbird_sync(
+                    db,
+                    state,
+                    limit=limit,
+                    account_email=account_email,
+                    folders=selected_folders,
+                    on_archived=on_archived,
+                )
+                return
+
             sys_name = platform.system()
             if sys_name == "Darwin" and source in {"apple_mail", "auto"}:
                 if _run_batched_apple_mail(
@@ -924,6 +966,18 @@ def start_background_sync(
                     return
 
             if sys_name == "Windows":
+                # If user picked auto and Thunderbird is available while Classic Outlook is not
+                if source == "auto" and list_thunderbird_accounts():
+                    if run_thunderbird_sync(
+                        db,
+                        state,
+                        limit=limit,
+                        account_email=account_email,
+                        folders=selected_folders,
+                        on_archived=on_archived,
+                    ):
+                        return
+
                 total_imp = 0
                 total_skip = 0
                 for f_name in selected_folders:
