@@ -1,0 +1,1943 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MailVault — 本機郵件歸檔與秒搜系統</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Top bar */
+    header {
+      height: 56px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 18px;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 190px;
+      color: var(--primary);
+    }
+    .search-wrap {
+      flex: 1;
+      max-width: 680px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-wrap input {
+      width: 100%;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      background: var(--bg);
+      outline: none;
+    }
+    .search-wrap input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .search-meta {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      margin-left: auto;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #f1f5f9; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    button.danger { color: var(--danger); border-color: #fecaca; }
+    button.danger:hover { background: #fef2f2; }
+    button.sm { padding: 4px 9px; font-size: 12px; }
+
+    /* Filter bar */
+    .filter-bar {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 7px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      flex-shrink: 0;
+    }
+    .filter-bar select, .filter-bar input {
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 12.5px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .filter-bar input:focus, .filter-bar select:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fff;
+    }
+    .thread-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #e0e7ff;
+      color: #3730a3;
+      margin-left: 6px;
+    }
+    .att-explorer-row {
+      padding: 11px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .att-explorer-row:hover { background: #f8fafc; }
+    .att-explorer-row.selected { background: var(--primary-soft); }
+    /* Main 3-pane layout */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 230px 360px 1fr;
+      overflow: hidden;
+    }
+    aside.sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 14px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .nav-section h4 {
+      margin: 0 0 6px 8px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .nav-item:hover { background: #f1f5f9; }
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .stats-card {
+      margin-top: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .stats-card strong { color: var(--text); }
+    footer.statusbar {
+      height: 32px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 18px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+      white-space: nowrap;
+      overflow-x: auto;
+    }
+    footer.statusbar strong { color: var(--text); }
+    .status-sep { color: #cbd5e1; }
+
+    /* Middle list pane */
+    section.list-pane {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .list-toolbar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .mail-list {
+      flex: 1;
+      overflow-y: auto;
+    }
+    .mail-row {
+      padding: 12px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .mail-row-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .mail-check {
+      margin-top: 3px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .mail-row:hover { background: #f8fafc; }
+    .mail-row.selected { background: var(--primary-soft); }
+    .mail-row-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .mail-date {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .mail-sender {
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mail-subject {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mail-snippet {
+      font-size: 12px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    /* Right detail pane */
+    main.detail-pane {
+      background: var(--bg);
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      max-width: 420px;
+      line-height: 1.7;
+    }
+    .detail-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .detail-header h2 { margin: 0 0 10px 0; font-size: 18px; }
+    .detail-meta {
+      font-size: 13px;
+      color: var(--muted);
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      row-gap: 4px;
+    }
+    .detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #f1f5f9;
+    }
+    .att-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .att-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-size: 12.5px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .att-chip:hover { border-color: var(--primary); color: var(--primary); }
+    iframe.mail-frame {
+      width: 100%;
+      min-height: 460px;
+      border: none;
+      background: #fff;
+    }
+    pre.mail-plain {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.65;
+      margin: 0;
+    }
+
+    /* Modals */
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      width: min(560px, 92vw);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.4); }
+    dialog h3 { margin: 0 0 12px 0; font-size: 16px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+    }
+    .drop-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: 10px;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .drop-zone.dragover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    /* Friendly Import Cards */
+    .import-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .import-card.featured {
+      border-color: #bfdbfe;
+      background: #f8fbff;
+    }
+    .import-card-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .import-card-desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    .discover-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+      font-size: 12.5px;
+      background: var(--bg);
+    }
+    .hint-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      font-size: 12.5px;
+      line-height: 1.5;
+      display: none;
+    }
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">MailVault <span style="font-size:11px;color:#64748b;font-weight:500;">敦陽科技</span></div>
+    <div class="search-wrap">
+      <input id="searchInput" type="search" placeholder="秒搜主旨、寄件人、內文、料號/案號或 PDF/Office 附件內容..." />
+      <span id="searchMeta" class="search-meta"></span>
+    </div>
+    <div class="top-actions">
+      <a id="updateBadgeLink" href="#" target="_blank" style="display:none;text-decoration:none;">
+        <button class="sm" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:600;" id="updateBadgeBtn">✨ 有新版可下載</button>
+      </a>
+      <button id="btnAutoSyncBadge" class="sm" title="設定定時自動同步" style="display:inline-flex;align-items:center;gap:6px;">
+        <span id="autoSyncDot" style="width:8px;height:8px;border-radius:999px;background:#94a3b8;display:inline-block;"></span>
+        <span id="autoSyncLabel">自動同步：關閉</span>
+      </button>
+      <button id="btnImport" class="primary">+ 匯入郵件</button>
+      <button id="btnPolicies">分類 Policy</button>
+      <button id="btnSettings" title="資料存放目錄與備份設定">⚙️ 設定</button>
+    </div>
+  </header>
+
+  <div class="filter-bar">
+    <span style="color:var(--muted);font-weight:600;">快速篩選：</span>
+    <select id="filterDatePreset">
+      <option value="">全部時間</option>
+      <option value="7">最近 7 天</option>
+      <option value="30">最近 30 天</option>
+      <option value="90">最近 90 天</option>
+      <option value="year">今年</option>
+      <option value="custom">自訂日期...</option>
+    </select>
+    <span id="customDateWrap" style="display:none;align-items:center;gap:4px;">
+      <input id="filterDateFrom" type="date" />
+      <span>～</span>
+      <input id="filterDateTo" type="date" />
+    </span>
+    <select id="filterFileType">
+      <option value="">不限檔案類型</option>
+      <option value="pdf">PDF 檔案</option>
+      <option value="excel">Excel / CSV</option>
+      <option value="word">Word 文件</option>
+      <option value="ppt">PowerPoint 簡報</option>
+      <option value="image">圖片檔</option>
+      <option value="zip">壓縮檔</option>
+    </select>
+    <input id="filterSender" type="search" placeholder="篩選寄件人（姓名或 Email）" style="width:200px;" />
+    <button id="btnClearFilters" class="sm" style="display:none;">清除篩選</button>
+    <label style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:500;color:var(--text);">
+      <input id="chkThreadMode" type="checkbox" />
+      <span>討論串折疊檢視</span>
+    </label>
+  </div>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="nav-section">
+        <h4>檢視</h4>
+        <div class="nav-item active" data-filter="untagged"><span>未分類郵件</span><span id="cntUntagged" class="badge">0</span></div>
+        <div class="nav-item" data-filter="attachments"><span>含附件郵件</span></div>
+        <div class="nav-item" data-filter="att_explorer"><span>📎 所有附件（只找檔案）</span></div>
+      </div>
+
+      <div class="nav-section">
+        <h4>資料夾</h4>
+        <div id="folderList"></div>
+      </div>
+
+      <div class="nav-section">
+        <h4>自訂標籤</h4>
+        <div id="tagList"></div>
+      </div>
+    </aside>
+
+    <section class="list-pane">
+      <div class="list-toolbar">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="chkSelectAll" type="checkbox" />
+          <span id="listTitle">全部郵件</span>
+        </label>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btnBatchDelete" class="sm danger" style="display:none;">刪除已選 (0)</button>
+          <span id="listCount">0 筆</span>
+        </div>
+      </div>
+      <div id="mailList" class="mail-list"></div>
+    </section>
+
+    <main id="detailPane" class="detail-pane">
+      <div class="empty-state">
+        <h3>歡迎使用 MailVault 個人郵件保險庫</h3>
+        <p>把重要客戶信件永久安全保存在自己電腦裡，不再擔心公司信箱空間爆滿，找任何歷史報價、料號或簡報附件只要一秒。</p>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+          <button class="primary" onclick="document.getElementById('btnImport').click()">+ 把 Outlook 信件匯進來</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <div id="statsCard" style="display:flex;align-items:center;gap:10px;">載入統計中...</div>
+    <span class="status-sep">|</span>
+    <div id="bgStatusBody" style="display:flex;align-items:center;gap:12px;">檢查中...</div>
+  </footer>
+
+  <!-- Business-Friendly Import Modal -->
+  <dialog id="importModal" style="width:min(620px, 94vw);">
+    <h3>把 Outlook 信件存進 MailVault</h3>
+
+    <!-- Card 1: One-click Outlook Sync -->
+    <div class="import-card featured">
+      <div class="import-card-title">
+        <span>方式一：一鍵同步本機郵件軟體（Outlook / Mac 郵件）</span>
+        <span class="badge" style="background:#dbeafe;color:#1d4ed8;">最簡單</span>
+      </div>
+      <div class="import-card-desc">
+        只要開著 Windows Outlook 或 Mac 內建「郵件 (Mail)」，按一下就能自動把信複製進來安全保存（不會刪除或修改原本的信件）。
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <select id="outlookAccount" style="min-width:190px;max-width:240px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
+          <option value="">預設信箱（自動偵測）</option>
+        </select>
+        <button type="button" id="btnRefreshAccounts" class="sm" title="重新偵測 Outlook 內的信箱">重新偵測</button>
+        <select id="outlookLimit" style="width:auto;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
+          <option value="50">同步最新 50 封</option>
+          <option value="200">同步最新 200 封</option>
+          <option value="500">同步最新 500 封</option>
+          <option value="0">所有郵件（完整同步）</option>
+        </select>
+        <button type="button" id="btnSyncOutlook" class="primary">立即同步本機郵件</button>
+        <button type="button" id="btnCancelSync" class="danger sm" style="display:none;">停止同步</button>
+      </div>
+      <div id="syncFolderPickerWrap" style="display:none;margin-top:10px;padding:10px 12px;background:#fff;border:1px solid var(--border);border-radius:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
+          <strong style="color:var(--text);">選擇要同步的資料夾（各自獨立存放不混雜）：</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="sm" id="btnFoldersRecommended">收件+寄件</button>
+            <button type="button" class="sm" id="btnFoldersAll">全選</button>
+          </div>
+        </div>
+        <div id="syncFolderList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow-y:auto;"></div>
+      </div>
+      <div id="syncProgressWrap" style="display:none;margin-top:10px;">
+        <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+          <div id="syncProgressBar" style="height:100%;width:0%;background:var(--primary);transition:width 0.25s;"></div>
+        </div>
+        <div id="syncProgressText" style="font-size:12px;color:var(--muted);margin-top:5px;"></div>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+          <input id="chkAutoSync" type="checkbox" />
+          <span>開啟定時自動同步</span>
+        </label>
+        <select id="autoSyncInterval" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">
+          <option value="15">每 15 分鐘</option>
+          <option value="30" selected>每 30 分鐘</option>
+          <option value="60">每 1 小時</option>
+          <option value="180">每 3 小時</option>
+          <option value="1440">每天一次</option>
+        </select>
+        <button type="button" id="btnSaveAutoSync" class="sm">儲存自動排程</button>
+        <span id="autoSyncInfo" style="color:var(--muted);font-size:11.5px;"></span>
+      </div>
+      <div id="outlookHint" class="hint-box"></div>
+    </div>
+
+    <!-- Card 2: Drag & Drop + Desktop Auto Folder -->
+    <div class="import-card">
+      <div class="import-card-title">
+        <span>方式二：從 Outlook 直接「用滑鼠拉進來」</span>
+        <span class="badge">免設定・最萬用</span>
+      </div>
+      <div class="import-card-desc">
+        在 Outlook 裡把想要永久保存的信件（可一次全選多封）直接拖拉到下方藍色框框，或開啟桌面專屬收信資料夾，拉進去 1 秒自動歸檔！
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button type="button" id="btnOpenDropFolder">打開桌面「把信拖進這裡歸檔」資料夾（背景自動收信）</button>
+      </div>
+      <div id="dropZone" class="drop-zone" style="margin-bottom:0;padding:18px;">
+        把 Outlook 裡的信件直接<strong>拖拉到這裡放開</strong>，或點此選取電腦裡的郵件檔案
+        <input id="fileInput" type="file" multiple accept=".eml,.olm,.mbox" style="display:none;" />
+      </div>
+    </div>
+
+    <!-- Card 3: Auto-discover existing backups -->
+    <div class="import-card" style="margin-bottom:0;">
+      <div class="import-card-title">
+        <span>方式三：自動尋找電腦裡的舊郵件備份</span>
+      </div>
+      <div class="import-card-desc">
+        忘記以前備份的信放哪裡了？按一下自動掃描「桌面、文件、下載項目」，找到後直接一鍵匯入。
+      </div>
+      <button type="button" id="btnDiscover">自動掃描我的電腦</button>
+      <div id="discoverResults" style="max-height:150px;overflow-y:auto;"></div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" onclick="document.getElementById('importModal').close()">完成並關閉</button>
+    </div>
+  </dialog>
+
+  <!-- Policy Modal -->
+  <dialog id="policyModal" style="width:min(640px, 94vw);">
+    <h3>自動化分類 Policy 規則引擎</h3>
+    <div id="policyList" style="max-height:190px;overflow-y:auto;margin-bottom:14px;font-size:13px;"></div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+    <div style="display:grid;grid-template-columns:1fr 180px;gap:10px;">
+      <div class="form-group">
+        <label>規則名稱</label>
+        <input id="polName" type="text" placeholder="例如：重要客戶報價與合約" />
+      </div>
+      <div class="form-group">
+        <label>自動貼上標籤</label>
+        <input id="polTag" type="text" placeholder="例如：重點專案" />
+      </div>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+        <strong>條件組合：</strong>
+        <select id="polMatch" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">
+          <option value="ALL">符合「全部條件」(AND)</option>
+          <option value="ANY">符合「任一條件」(OR)</option>
+        </select>
+      </div>
+      <button type="button" id="btnAddCondition" class="sm">+ 新增條件</button>
+    </div>
+    <div id="polConditionsWrap" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+      新增規則後會<strong>自動立即套用到所有已匯入的舊信</strong>，之後新同步的信也會自動分類。
+    </div>
+    <div class="modal-footer">
+      <button type="button" id="btnBackfill">手動重新整理所有舊信</button>
+      <button type="button" id="btnCancelEditPolicy" style="display:none;">取消編輯</button>
+      <button type="button" onclick="document.getElementById('policyModal').close()">關閉</button>
+      <button type="button" id="btnAddPolicy" class="primary">新增並套用規則</button>
+    </div>
+  </dialog>
+
+  <!-- Storage & Backup Settings Modal -->
+  <dialog id="settingsModal" style="width:min(600px, 94vw);">
+    <h3>⚙️ 資料存放目錄與備份設定</h3>
+
+    <div class="import-card featured">
+      <div class="import-card-title">
+        <span>本機郵件資料夾位置</span>
+        <button type="button" id="btnOpenDataDir" class="sm">在檔案總管打開</button>
+      </div>
+      <div class="import-card-desc">
+        所有信件、附件、標籤與分類規則都存放在這個資料夾（與程式本體分離，日後升級新版絕不影響資料）。
+      </div>
+      <div class="form-group">
+        <label>目前存放路徑（可改成 D 槽、外接硬碟或換機拷貝來的資料夾）</label>
+        <input id="settingsDataDir" type="text" placeholder="例如：D:\MailVault_Data 或 ~/Documents/MailVault_Data" />
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin-bottom:10px;">
+        <input id="chkCopyExisting" type="checkbox" checked />
+        <span>更改路徑時，自動將目前的郵件資料複製搬移過去</span>
+      </label>
+      <div>
+        <button type="button" id="btnSaveDataDir" class="primary">儲存存放路徑</button>
+      </div>
+    </div>
+
+    <div class="import-card" style="margin-bottom:0;">
+      <div class="import-card-title">
+        <span>一鍵安全熱備份</span>
+      </div>
+      <div class="import-card-desc">
+        不需關閉程式，直接將完整資料庫與所有郵件/附件安全備份到外接硬碟或指定資料夾（重複備份會自動跳過已存在檔案）。
+      </div>
+      <div class="form-group">
+        <label>備份目標資料夾路徑</label>
+        <input id="settingsBackupDir" type="text" placeholder="例如：/Volumes/MySSD/MailVault_Backup 或 E:\MailVault_Backup" />
+      </div>
+      <button type="button" id="btnRunBackup">立即執行安全備份</button>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" onclick="document.getElementById('settingsModal').close()">關閉</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      q: "",
+      folder: null,
+      tag: null,
+      untagged: true,
+      hasAttachments: null,
+      viewMode: "messages", // "messages" | "att_explorer"
+      sender: "",
+      dateFrom: "",
+      dateTo: "",
+      fileType: "",
+      groupThreads: false,
+      selectedId: null,
+      checkedIds: new Set(),
+      items: [],
+      pageSize: 100,
+      offset: 0,
+      hasMore: false,
+      loadingMore: false,
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 3500);
+    }
+
+    function fmtBytes(n) {
+      let v = Number(n || 0);
+      for (const u of ["B", "KB", "MB", "GB"]) {
+        if (v < 1024) return `${v.toFixed(1)} ${u}`;
+        v /= 1024;
+      }
+      return `${v.toFixed(1)} TB`;
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        let msg = res.statusText;
+        try { const j = await res.json(); msg = j.detail || msg; } catch {}
+        throw new Error(msg);
+      }
+      return res.json();
+    }
+
+    async function refreshSidebar() {
+      const [stats, folders, tags] = await Promise.all([
+        api("/api/stats"),
+        api("/api/folders"),
+        api("/api/tags"),
+      ]);
+
+      document.getElementById("cntUntagged").textContent = stats.untagged_messages ?? 0;
+      const emlSaved = stats.raw_eml_bytes ? ((1 - stats.compressed_eml_bytes / stats.raw_eml_bytes) * 100).toFixed(1) : "0.0";
+      const attSaved = stats.logical_attachment_bytes ? ((1 - stats.physical_blob_bytes / stats.logical_attachment_bytes) * 100).toFixed(1) : "0.0";
+
+      document.getElementById("statsCard").innerHTML = `
+        <span><strong>${stats.total_messages.toLocaleString()}</strong> 封歸檔</span>
+        <span class="status-sep">·</span>
+        <span>壓縮後 <strong>${fmtBytes(stats.compressed_eml_bytes)}</strong>（省 ${emlSaved}%）</span>
+        <span class="status-sep">·</span>
+        <span>附件去重 <strong>${stats.unique_blobs.toLocaleString()}</strong>/${stats.total_attachments.toLocaleString()}（省 ${attSaved}%）</span>
+      `;
+
+      const folderEl = document.getElementById("folderList");
+      folderEl.innerHTML = folders.map(f => `
+        <div class="nav-item ${state.folder === f.name ? "active" : ""}" data-folder="${esc(f.name)}">
+          <span>${esc(f.name)}</span><span class="badge">${f.count}</span>
+        </div>
+      `).join("") || `<div style="padding:6px 10px;font-size:12px;color:#94a3b8;">尚無資料夾</div>`;
+
+      const tagEl = document.getElementById("tagList");
+      tagEl.innerHTML = tags.map(t => `
+        <div class="nav-item ${state.tag === t.name ? "active" : ""}" data-tag="${esc(t.name)}">
+          <span># ${esc(t.name)}</span><span class="badge">${t.count}</span>
+        </div>
+      `).join("") || `<div style="padding:6px 10px;font-size:12px;color:#94a3b8;">尚無標籤</div>`;
+
+      folderEl.querySelectorAll(".nav-item").forEach(el => {
+        el.onclick = () => {
+          state.viewMode = "messages";
+          state.folder = el.dataset.folder;
+          state.tag = null;
+          state.untagged = null;
+          state.hasAttachments = null;
+          updateNavActive();
+          loadMessages();
+        };
+      });
+
+      tagEl.querySelectorAll(".nav-item").forEach(el => {
+        el.onclick = () => {
+          state.viewMode = "messages";
+          state.tag = el.dataset.tag;
+          state.folder = null;
+          state.untagged = null;
+          state.hasAttachments = null;
+          updateNavActive();
+          loadMessages();
+        };
+      });
+    }
+
+    function updateNavActive() {
+      document.querySelectorAll(".sidebar .nav-item").forEach(el => el.classList.remove("active"));
+      if (state.viewMode === "att_explorer") {
+        document.querySelector('[data-filter="att_explorer"]')?.classList.add("active");
+        document.getElementById("listTitle").textContent = "所有附件（只找檔案）";
+      } else if (state.folder) {
+        document.querySelector(`[data-folder="${CSS.escape(state.folder)}"]`)?.classList.add("active");
+        document.getElementById("listTitle").textContent = `資料夾：${state.folder}`;
+      } else if (state.tag) {
+        document.querySelector(`[data-tag="${CSS.escape(state.tag)}"]`)?.classList.add("active");
+        document.getElementById("listTitle").textContent = `標籤：#${state.tag}`;
+      } else if (state.untagged) {
+        document.querySelector('[data-filter="untagged"]')?.classList.add("active");
+        document.getElementById("listTitle").textContent = "未分類郵件";
+      } else if (state.hasAttachments) {
+        document.querySelector('[data-filter="attachments"]')?.classList.add("active");
+        document.getElementById("listTitle").textContent = "含附件郵件";
+      } else {
+        document.querySelector('[data-filter="untagged"]')?.classList.add("active");
+        document.getElementById("listTitle").textContent = "未分類郵件";
+      }
+    }
+
+    function updateClearFilterBtn() {
+      const hasAny = !!(state.sender || state.dateFrom || state.dateTo || state.fileType);
+      document.getElementById("btnClearFilters").style.display = hasAny ? "inline-block" : "none";
+    }
+
+    async function loadAttachmentsExplorer(append = false) {
+      if (append && (state.loadingMore || !state.hasMore)) return;
+      if (!append) {
+        state.offset = 0;
+        state.items = [];
+      }
+      state.loadingMore = true;
+
+      const params = new URLSearchParams({ limit: String(state.pageSize), offset: String(state.offset) });
+      if (state.q) params.set("q", state.q);
+      if (state.fileType) params.set("file_type", state.fileType);
+
+      const data = await api(`/api/attachments?${params.toString()}`);
+      state.loadingMore = false;
+      state.items = append ? state.items.concat(data.items) : data.items;
+      state.offset = state.items.length;
+      state.hasMore = data.items.length === state.pageSize;
+
+      document.getElementById("listCount").textContent = `${state.items.length}${state.hasMore ? "+" : ""} 個檔案`;
+      document.getElementById("searchMeta").textContent = state.q ? `${state.items.length}${state.hasMore ? "+" : ""} 個檔案（${data.elapsed_ms} ms）` : "";
+      document.getElementById("chkSelectAll").style.display = "none";
+      document.getElementById("btnBatchDelete").style.display = "none";
+
+      const listEl = document.getElementById("mailList");
+      if (!state.items.length) {
+        listEl.innerHTML = `<div style="padding:28px;text-align:center;color:#94a3b8;font-size:13px;">沒有符合條件的附件檔案</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.items.map(a => `
+        <div class="att-explorer-row ${state.selectedId === a.message_id ? "selected" : ""}" data-msg-id="${a.message_id}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📎 ${esc(a.filename)}</strong>
+            <span class="mail-date" style="font-size:11.5px;color:var(--muted);">${fmtBytes(a.size_bytes)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            來自：${esc(a.subject)}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#64748b;margin-top:2px;">
+            <span>${esc(a.sender)} ｜ ${esc((a.received_at || "").slice(0, 10))}</span>
+            <a href="/api/attachments/${a.attachment_id}" target="_blank" onclick="event.stopPropagation();" style="color:var(--primary);text-decoration:none;font-weight:600;">下載</a>
+          </div>
+        </div>
+      `).join("") + (state.hasMore ? `<div style="padding:12px;text-align:center;"><button class="sm" onclick="loadMessages(true)">載入更多檔案...</button></div>` : "");
+
+      listEl.querySelectorAll(".att-explorer-row").forEach(el => {
+        el.onclick = () => selectMessage(el.dataset.msgId);
+      });
+    }
+
+    async function loadMessages(append = false) {
+      updateClearFilterBtn();
+      if (state.viewMode === "att_explorer") {
+        return loadAttachmentsExplorer(append);
+      }
+      if (append && (state.loadingMore || !state.hasMore)) return;
+      if (!append) {
+        state.offset = 0;
+        state.items = [];
+        state.checkedIds.clear();
+        updateBatchDeleteBtn();
+        document.getElementById("chkSelectAll").checked = false;
+      }
+      state.loadingMore = true;
+      document.getElementById("chkSelectAll").style.display = "inline-block";
+
+      const params = new URLSearchParams({ limit: String(state.pageSize), offset: String(state.offset) });
+      if (state.q) params.set("q", state.q);
+      if (state.folder) params.set("folder", state.folder);
+      if (state.tag) params.set("tag", state.tag);
+      if (state.untagged) params.set("untagged", "true");
+      if (state.hasAttachments) params.set("has_attachments", "true");
+      if (state.sender) params.set("sender", state.sender);
+      if (state.dateFrom) params.set("date_from", state.dateFrom);
+      if (state.dateTo) params.set("date_to", state.dateTo);
+      if (state.fileType) params.set("file_type", state.fileType);
+      if (state.groupThreads) params.set("group_threads", "true");
+
+      const data = await api(`/api/messages?${params.toString()}`);
+      state.loadingMore = false;
+      state.items = append ? state.items.concat(data.items) : data.items;
+      state.offset = state.items.length;
+      state.hasMore = data.items.length === state.pageSize;
+
+      const unit = state.groupThreads ? "串" : "筆";
+      document.getElementById("listCount").textContent = `${state.items.length}${state.hasMore ? "+" : ""} ${unit}`;
+      document.getElementById("searchMeta").textContent = state.q ? `${state.items.length}${state.hasMore ? "+" : ""} ${unit}（${data.elapsed_ms} ms）` : "";
+
+      const listEl = document.getElementById("mailList");
+      if (!state.items.length) {
+        listEl.innerHTML = `<div style="padding:28px;text-align:center;color:#94a3b8;font-size:13px;">沒有符合條件的郵件</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.items.map(m => `
+        <div class="mail-row ${state.selectedId === m.message_id ? "selected" : ""}" data-id="${m.message_id}" data-thread-key="${esc(m.thread_key || "")}" data-thread-count="${m.thread_count || 1}">
+          <input class="mail-check" type="checkbox" data-check-id="${m.message_id}" ${state.checkedIds.has(m.message_id) ? "checked" : ""} />
+          <div class="mail-row-body">
+            <div class="mail-row-top">
+              <span class="mail-sender">${esc(m.sender)}</span>
+              <span class="mail-date">${esc((m.received_at || "").slice(0, 10))}</span>
+            </div>
+            <div class="mail-subject">
+              ${m.attachment_count ? "📎 " : ""}${esc(m.subject)}
+              ${state.groupThreads && m.thread_count > 1 ? `<span class="thread-badge">${m.thread_count} 封往來</span>` : ""}
+            </div>
+            <div class="mail-snippet">${esc(m.snippet)}</div>
+            ${m.tags?.length ? `<div class="tag-row">${m.tags.map(t => `<span class="tag-pill">#${esc(t.name)}</span>`).join("")}</div>` : ""}
+          </div>
+        </div>
+      `).join("") + (state.hasMore ? `<div style="padding:12px;text-align:center;"><button class="sm" onclick="loadMessages(true)">載入更多郵件...</button></div>` : "");
+
+      listEl.querySelectorAll(".mail-check").forEach(chk => {
+        chk.onclick = (e) => {
+          e.stopPropagation();
+          const id = chk.dataset.checkId;
+          if (chk.checked) state.checkedIds.add(id);
+          else state.checkedIds.delete(id);
+          updateBatchDeleteBtn();
+        };
+      });
+
+      listEl.querySelectorAll(".mail-row").forEach(el => {
+        el.onclick = () => {
+          const tcount = Number(el.dataset.threadCount || 1);
+          const tkey = el.dataset.threadKey || "";
+          if (state.groupThreads && tcount > 1 && tkey) {
+            selectThread(el.dataset.id, tkey);
+          } else {
+            selectMessage(el.dataset.id);
+          }
+        };
+      });
+    }
+
+    // Infinite scroll on mail list
+    document.getElementById("mailList").addEventListener("scroll", (e) => {
+      const el = e.target;
+      if (state.hasMore && !state.loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
+        loadMessages(true);
+      }
+    });
+
+    async function selectThread(repId, threadKey) {
+      state.selectedId = repId;
+      document.querySelectorAll(".mail-row").forEach(el => {
+        el.classList.toggle("selected", el.dataset.id === repId);
+      });
+      const data = await api(`/api/threads?key=${encodeURIComponent(threadKey)}`);
+      const pane = document.getElementById("detailPane");
+      if (!data.items.length) {
+        pane.innerHTML = `<div class="empty-state"><p>找不到討論串內容</p></div>`;
+        return;
+      }
+
+      pane.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;font-size:17px;">討論串：${esc(data.items[data.items.length - 1].subject)}</h2>
+          <span class="thread-badge" style="font-size:12px;padding:3px 10px;">共 ${data.count} 封往來信件（由舊到新）</span>
+        </div>
+      `;
+
+      data.items.forEach((d, idx) => {
+        const card = document.createElement("div");
+        card.className = "detail-card";
+        const attsHtml = d.attachments.length ? `
+          <div class="att-list">
+            ${d.attachments.map(a => `
+              <a class="att-chip" href="/api/attachments/${a.id}" target="_blank">
+                📎 ${esc(a.filename)} <span style="color:#64748b;">(${fmtBytes(a.size_bytes)})</span>
+              </a>
+            `).join("")}
+          </div>
+        ` : "";
+
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div>
+              <span class="badge" style="margin-right:6px;">#${idx + 1}</span>
+              <strong>${esc(d.sender_name || d.sender_email)}</strong>
+              <span style="font-size:12px;color:var(--muted);">&lt;${esc(d.sender_email)}&gt;</span>
+            </div>
+            <span style="font-size:12px;color:var(--muted);">${esc((d.received_at || "").slice(0, 19).replace("T", " "))} ｜ ${esc(d.folder_name)}</span>
+          </div>
+          ${attsHtml}
+          <div class="detail-actions" style="margin-top:8px;padding-top:8px;">
+            <button class="sm primary" onclick="composeDraft('${d.id}', 'reply')">↩ 回覆</button>
+            <button class="sm primary" onclick="composeDraft('${d.id}', 'forward')">↪ 轉寄</button>
+            <button class="sm" onclick="selectMessage('${d.id}')">單獨檢視完整版</button>
+          </div>
+          <pre class="mail-plain" style="margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:13.5px;"></pre>
+        `;
+        card.querySelector("pre").textContent = d.body_text || "(無純文字內容，請點「單獨檢視完整版」)";
+        pane.appendChild(card);
+      });
+    }
+
+    function updateBatchDeleteBtn() {
+      const btn = document.getElementById("btnBatchDelete");
+      const n = state.checkedIds.size;
+      btn.style.display = n > 0 ? "inline-block" : "none";
+      btn.textContent = `刪除已選 (${n})`;
+    }
+
+    document.getElementById("chkSelectAll").onchange = (e) => {
+      const checked = e.target.checked;
+      state.checkedIds.clear();
+      document.querySelectorAll(".mail-check").forEach(chk => {
+        chk.checked = checked;
+        if (checked) state.checkedIds.add(chk.dataset.checkId);
+      });
+      updateBatchDeleteBtn();
+    };
+
+    document.getElementById("btnBatchDelete").onclick = async () => {
+      const ids = Array.from(state.checkedIds);
+      if (!ids.length) return;
+      if (!confirm(`確定要從本機 MailVault 刪除這 ${ids.length} 封郵件嗎？（只會刪除本機歸檔，不會影響公司伺服器）`)) return;
+      await api("/api/messages/batch-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (state.checkedIds.has(state.selectedId)) {
+        state.selectedId = null;
+        document.getElementById("detailPane").innerHTML = `<div class="empty-state"><p>已刪除所選郵件。</p></div>`;
+      }
+      await Promise.all([refreshSidebar(), loadMessages()]);
+      showToast(`已從本機刪除 ${ids.length} 封郵件`);
+    };
+
+    async function deleteSingleMessage(messageId) {
+      if (!confirm("確定要從本機 MailVault 刪除這封郵件嗎？（不會影響公司伺服器）")) return;
+      await api(`/api/messages/${messageId}`, { method: "DELETE" });
+      state.selectedId = null;
+      document.getElementById("detailPane").innerHTML = `<div class="empty-state"><p>已刪除這封郵件。</p></div>`;
+      await Promise.all([refreshSidebar(), loadMessages()]);
+      showToast("已從本機刪除這封郵件");
+    }
+
+    async function selectMessage(id) {
+      state.selectedId = id;
+      document.querySelectorAll(".mail-row").forEach(el => {
+        el.classList.toggle("selected", el.dataset.id === id);
+      });
+
+      const d = await api(`/api/messages/${id}`);
+      const pane = document.getElementById("detailPane");
+
+      const tagsHtml = d.tags.map(t => `
+        <span class="tag-pill">#${esc(t.name)}
+          <span style="cursor:pointer;font-weight:700;" onclick="removeTag('${d.id}', ${t.id})">×</span>
+        </span>
+      `).join("");
+
+      const attsHtml = d.attachments.length ? `
+        <div class="att-list">
+          ${d.attachments.map(a => `
+            <a class="att-chip" href="/api/attachments/${a.id}" target="_blank">
+              📎 ${esc(a.filename)} <span style="color:#64748b;">(${fmtBytes(a.size_bytes)})</span>
+            </a>
+          `).join("")}
+        </div>
+      ` : "";
+
+      pane.innerHTML = `
+        <div class="detail-card detail-header">
+          <h2>${esc(d.subject)}</h2>
+          <div class="detail-meta">
+            <div>寄件人</div><div>${esc(d.sender_name)} &lt;${esc(d.sender_email)}&gt;</div>
+            <div>收件人</div><div>${esc((d.recipients_to || []).join(", "))}</div>
+            ${d.recipients_cc?.length ? `<div>副本</div><div>${esc(d.recipients_cc.join(", "))}</div>` : ""}
+            <div>時間</div><div>${esc(d.received_at)} ｜ 資料夾：${esc(d.folder_name)}</div>
+          </div>
+          <div class="tag-row" style="margin-top:10px;">
+            ${tagsHtml}
+            <button class="sm" onclick="promptAddTag('${d.id}')">+ 標籤</button>
+          </div>
+          ${attsHtml}
+          <div class="detail-actions">
+            <button class="sm primary" onclick="composeDraft('${d.id}', 'reply')">↩ 回覆</button>
+            <button class="sm primary" onclick="composeDraft('${d.id}', 'forward')">↪ 轉寄${d.attachments.filter(a => !a.is_inline).length ? `（含 ${d.attachments.filter(a => !a.is_inline).length} 個附件）` : ""}</button>
+            <a href="/api/messages/${d.id}/raw"><button class="sm">下載原始信件 (.eml)</button></a>
+            <button class="sm danger" style="margin-left:auto;" onclick="deleteSingleMessage('${d.id}')">刪除這封信</button>
+          </div>
+        </div>
+        <div class="detail-card" id="mailBodyContainer"></div>
+      `;
+
+      const bodyContainer = document.getElementById("mailBodyContainer");
+      if (d.body_html) {
+        const iframe = document.createElement("iframe");
+        iframe.className = "mail-frame";
+        iframe.setAttribute("sandbox", "allow-same-origin");
+        iframe.srcdoc = d.body_html;
+        bodyContainer.appendChild(iframe);
+      } else {
+        const pre = document.createElement("pre");
+        pre.className = "mail-plain";
+        pre.textContent = d.body_text || "(無文字內容)";
+        bodyContainer.appendChild(pre);
+      }
+    }
+
+    async function composeDraft(messageId, mode) {
+      showToast(mode === "reply" ? "正在開啟回覆草稿..." : "正在準備附件並開啟轉寄草稿...");
+      try {
+        const res = await api(`/api/messages/${messageId}/compose`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        });
+        showToast(res.message);
+      } catch (e) {
+        showToast(`無法開啟草稿：${e.message}`);
+      }
+    }
+
+    async function promptAddTag(messageId) {
+      const name = prompt("輸入標籤名稱（例如：重點客戶、待辦、簽核）：");
+      if (!name || !name.trim()) return;
+      await api(`/api/messages/${messageId}/tags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      await Promise.all([refreshSidebar(), loadMessages(), selectMessage(messageId)]);
+      showToast(`已加上標籤 #${name.trim()}`);
+    }
+
+    async function removeTag(messageId, tagId) {
+      await api(`/api/messages/${messageId}/tags/${tagId}`, { method: "DELETE" });
+      await Promise.all([refreshSidebar(), loadMessages(), selectMessage(messageId)]);
+    }
+
+    // Search debounce
+    let searchTimer = null;
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        state.q = e.target.value.trim();
+        loadMessages();
+      }, 150);
+    });
+
+    // Static sidebar filters
+    document.querySelector('[data-filter="untagged"]').onclick = () => {
+      state.viewMode = "messages";
+      state.folder = null; state.tag = null; state.untagged = true; state.hasAttachments = null;
+      updateNavActive(); loadMessages();
+    };
+    document.querySelector('[data-filter="attachments"]').onclick = () => {
+      state.viewMode = "messages";
+      state.folder = null; state.tag = null; state.untagged = null; state.hasAttachments = true;
+      updateNavActive(); loadMessages();
+    };
+    document.querySelector('[data-filter="att_explorer"]').onclick = () => {
+      state.viewMode = "att_explorer";
+      state.folder = null; state.tag = null; state.untagged = null; state.hasAttachments = null;
+      updateNavActive(); loadMessages();
+    };
+
+    // Advanced filter bar handlers
+    document.getElementById("filterDatePreset").onchange = (e) => {
+      const val = e.target.value;
+      const customWrap = document.getElementById("customDateWrap");
+      const now = new Date();
+      const fmt = d => d.toISOString().slice(0, 10);
+      if (val === "custom") {
+        customWrap.style.display = "inline-flex";
+        return;
+      }
+      customWrap.style.display = "none";
+      state.dateTo = "";
+      if (!val) {
+        state.dateFrom = "";
+      } else if (val === "year") {
+        state.dateFrom = `${now.getFullYear()}-01-01`;
+      } else {
+        const d = new Date(now.getTime() - Number(val) * 86400000);
+        state.dateFrom = fmt(d);
+      }
+      loadMessages();
+    };
+    document.getElementById("filterDateFrom").onchange = (e) => { state.dateFrom = e.target.value; loadMessages(); };
+    document.getElementById("filterDateTo").onchange = (e) => { state.dateTo = e.target.value; loadMessages(); };
+    document.getElementById("filterFileType").onchange = (e) => { state.fileType = e.target.value; loadMessages(); };
+
+    let senderTimer = null;
+    document.getElementById("filterSender").addEventListener("input", (e) => {
+      clearTimeout(senderTimer);
+      senderTimer = setTimeout(() => {
+        state.sender = e.target.value.trim();
+        loadMessages();
+      }, 200);
+    });
+
+    document.getElementById("btnClearFilters").onclick = () => {
+      state.sender = ""; state.dateFrom = ""; state.dateTo = ""; state.fileType = "";
+      document.getElementById("filterSender").value = "";
+      document.getElementById("filterDatePreset").value = "";
+      document.getElementById("filterDateFrom").value = "";
+      document.getElementById("filterDateTo").value = "";
+      document.getElementById("customDateWrap").style.display = "none";
+      document.getElementById("filterFileType").value = "";
+      loadMessages();
+    };
+
+    document.getElementById("chkThreadMode").onchange = (e) => {
+      state.groupThreads = e.target.checked;
+      if (state.viewMode === "att_explorer") {
+        state.viewMode = "messages";
+        updateNavActive();
+      }
+      loadMessages();
+    };
+
+    // Import modal & drag-drop
+    const importModal = document.getElementById("importModal");
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+
+    async function loadOutlookFolders() {
+      const accSel = document.getElementById("outlookAccount");
+      const accountEmail = accSel.value || "";
+      const source = accSel.selectedOptions?.[0]?.dataset?.source || "auto";
+      const wrap = document.getElementById("syncFolderPickerWrap");
+      const listEl = document.getElementById("syncFolderList");
+      wrap.style.display = "block";
+      listEl.innerHTML = `<span style="font-size:12px;color:#64748b;">正在讀取此信箱的資料夾清單...</span>`;
+      try {
+        const params = new URLSearchParams({ account_email: accountEmail, source });
+        const res = await api(`/api/import/outlook/folders?${params.toString()}`);
+        if (res.ok && res.folders && res.folders.length) {
+          listEl.innerHTML = res.folders.map(f => `
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--border);border-radius:999px;font-size:12px;cursor:pointer;background:${f.recommended ? '#eff6ff' : '#f8fafc'};">
+              <input type="checkbox" class="sync-folder-chk" value="${esc(f.name)}" data-rec="${f.recommended ? '1' : '0'}" ${f.recommended ? 'checked' : ''} />
+              <span>${esc(f.name)}</span>
+              <span style="color:#64748b;">(${f.count})</span>
+            </label>
+          `).join("");
+        } else {
+          listEl.innerHTML = `<span style="font-size:12px;color:#94a3b8;">暫時無法讀取資料夾清單（若正在同步中，請等同步暫停後點「重新偵測」）。</span>`;
+        }
+      } catch {
+        listEl.innerHTML = `<span style="font-size:12px;color:#94a3b8;">讀取資料夾失敗，請點「重新偵測」。</span>`;
+      }
+    }
+
+    async function loadOutlookAccounts() {
+      const sel = document.getElementById("outlookAccount");
+      try {
+        const res = await api("/api/import/outlook/accounts");
+        if (res.ok && res.accounts && res.accounts.length) {
+          sel.innerHTML =
+            res.accounts.map(a => `<option value="${esc(a.email)}" data-source="${esc(a.source || "auto")}">${esc(a.email)} (${esc(a.kind)})</option>`).join("") +
+            `<option value="" data-source="auto">預設主要信箱</option>`;
+        } else {
+          sel.innerHTML = `<option value="" data-source="auto">預設信箱（請開啟 Apple 郵件或傳統 Outlook）</option>`;
+        }
+      } catch {
+        sel.innerHTML = `<option value="">預設信箱（自動偵測）</option>`;
+      }
+      await loadOutlookFolders();
+    }
+
+    document.getElementById("outlookAccount").onchange = () => loadOutlookFolders();
+    document.getElementById("btnFoldersRecommended").onclick = () => {
+      document.querySelectorAll(".sync-folder-chk").forEach(c => { c.checked = c.dataset.rec === "1"; });
+    };
+    document.getElementById("btnFoldersAll").onclick = () => {
+      document.querySelectorAll(".sync-folder-chk").forEach(c => { c.checked = true; });
+    };
+
+    document.getElementById("btnImport").onclick = () => {
+      importModal.showModal();
+      loadOutlookAccounts();
+    };
+    document.getElementById("btnRefreshAccounts").onclick = () => {
+      loadOutlookAccounts();
+      showToast("已重新偵測本機 Outlook 信箱清單");
+    };
+    dropZone.onclick = () => fileInput.click();
+    dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("dragover"); };
+    dropZone.ondragleave = () => dropZone.classList.remove("dragover");
+    dropZone.ondrop = (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+    };
+    fileInput.onchange = () => { if (fileInput.files.length) uploadFiles(fileInput.files); };
+
+    async function uploadFiles(fileList) {
+      const fd = new FormData();
+      for (const f of fileList) fd.append("files", f);
+      showToast("正在匯入與建立索引...");
+      try {
+        const res = await api("/api/import/upload", { method: "POST", body: fd });
+        importModal.close();
+        await Promise.all([refreshSidebar(), loadMessages()]);
+        showToast(`匯入完成：新增 ${res.imported} 封、略過重複 ${res.skipped} 封、去重附件 ${res.deduplicated_attachments} 個`);
+      } catch (e) {
+        showToast(`匯入錯誤：${e.message}`);
+      }
+    }
+
+    let syncPoller = null;
+
+    function renderSyncStatus(s) {
+      const btn = document.getElementById("btnSyncOutlook");
+      const cancelBtn = document.getElementById("btnCancelSync");
+      const wrap = document.getElementById("syncProgressWrap");
+      const bar = document.getElementById("syncProgressBar");
+      const text = document.getElementById("syncProgressText");
+      const hintEl = document.getElementById("outlookHint");
+
+      if (s.running) {
+        btn.disabled = true;
+        btn.textContent = "同步中...";
+        cancelBtn.style.display = "inline-block";
+        wrap.style.display = "block";
+        bar.style.width = `${s.percent || 0}%`;
+        text.textContent = `${s.message}（${s.percent || 0}%）`;
+        hintEl.style.display = "none";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "立即同步本機郵件";
+        cancelBtn.style.display = "none";
+        if (s.ok) {
+          bar.style.width = "100%";
+          text.textContent = s.message;
+        } else {
+          wrap.style.display = "none";
+          hintEl.innerHTML = `<strong>${esc(s.message)}</strong>${s.hint ? `<br/>${esc(s.hint)}` : ""}`;
+          hintEl.style.display = "block";
+        }
+      }
+    }
+
+    document.getElementById("btnCancelSync").onclick = async () => {
+      await api("/api/import/outlook/cancel", { method: "POST" });
+      showToast("正在安全停止同步...");
+    };
+
+    document.getElementById("btnSyncOutlook").onclick = async () => {
+      const limit = Number(document.getElementById("outlookLimit").value);
+      const accSel = document.getElementById("outlookAccount");
+      const accountEmail = accSel.value || "";
+      const source = accSel.selectedOptions?.[0]?.dataset?.source || "auto";
+      const folders = Array.from(document.querySelectorAll(".sync-folder-chk:checked")).map(c => c.value);
+
+      try {
+        const init = await api("/api/import/outlook/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ limit, account_email: accountEmail, source, folders }),
+        });
+        renderSyncStatus(init);
+        clearInterval(syncPoller);
+        syncPoller = setInterval(async () => {
+          try {
+            const st = await api("/api/import/outlook/status");
+            renderSyncStatus(st);
+            await Promise.all([refreshSidebar(), loadMessages()]);
+            if (!st.running) {
+              clearInterval(syncPoller);
+              syncPoller = null;
+              if (st.ok) showToast(st.message);
+            }
+          } catch {
+            clearInterval(syncPoller);
+          }
+        }, 1200);
+      } catch (e) {
+        showToast(`啟動同步失敗：${e.message}`);
+      }
+    };
+
+    document.getElementById("btnOpenDropFolder").onclick = async () => {
+      try {
+        const res = await api("/api/watcher/open", { method: "POST" });
+        showToast("已開啟桌面收信資料夾！只要把 Outlook 信件拉進去，系統就會自動歸檔");
+        if (!window._watcherPoller) {
+          window._watcherPoller = setInterval(() => {
+            refreshSidebar();
+            if (!state.q) loadMessages();
+          }, 4000);
+        }
+      } catch (e) {
+        showToast(`無法開啟資料夾：${e.message}`);
+      }
+    };
+
+    document.getElementById("btnDiscover").onclick = async () => {
+      const box = document.getElementById("discoverResults");
+      box.innerHTML = `<div style="margin-top:8px;font-size:12.5px;color:#64748b;">正在掃描桌面、文件與下載項目...</div>`;
+      try {
+        const res = await api("/api/import/discover");
+        if (!res.items.length) {
+          box.innerHTML = `<div style="margin-top:8px;font-size:12.5px;color:#64748b;">目前在桌面、文件與下載項目中沒有找到郵件備份檔。您可以直接使用上方的「方式一」或「方式二」。</div>`;
+          return;
+        }
+        box.innerHTML = res.items.map((it, idx) => `
+          <div class="discover-item">
+            <div>
+              <strong>${esc(it.label)}</strong>
+              <div style="color:#64748b;font-size:11.5px;">${esc(it.kind)} ｜ ${it.file_count} 個檔案（${fmtBytes(it.total_bytes)}）</div>
+            </div>
+            <button class="sm primary" data-import-path="${esc(it.path)}">一鍵匯入</button>
+          </div>
+        `).join("");
+        box.querySelectorAll("[data-import-path]").forEach(btn => {
+          btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = "匯入中...";
+            try {
+              const r = await api("/api/import/path", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ path: btn.dataset.importPath }),
+              });
+              await Promise.all([refreshSidebar(), loadMessages()]);
+              btn.textContent = `已匯入 ${r.imported} 封`;
+              showToast(`匯入完成：新增 ${r.imported} 封、略過重複 ${r.skipped} 封`);
+            } catch (e) {
+              btn.disabled = false;
+              btn.textContent = "重試";
+              showToast(`匯入失敗：${e.message}`);
+            }
+          };
+        });
+      } catch (e) {
+        box.innerHTML = `<div style="margin-top:8px;color:#dc2626;font-size:12.5px;">掃描失敗：${esc(e.message)}</div>`;
+      }
+    };
+
+    // Policies modal (Multi-condition AND/OR + auto-apply to existing emails)
+    const policyModal = document.getElementById("policyModal");
+    const FIELD_LABELS = {
+      subject: "主旨",
+      sender: "寄件人",
+      recipients: "收件人",
+      body_text: "內文",
+      attachment_names: "附件檔名",
+      folder_name: "來源資料夾",
+      has_attachments: "有附件",
+    };
+    const OP_LABELS = {
+      contains: "包含",
+      not_contains: "不包含",
+      regex: "符合正則",
+      eq: "為",
+    };
+
+    function addConditionRow(field = "subject", op = "contains", value = "") {
+      const wrap = document.getElementById("polConditionsWrap");
+      const row = document.createElement("div");
+      row.className = "pol-cond-row";
+      row.style.cssText = "display:grid;grid-template-columns:120px 115px 1fr 34px;gap:6px;align-items:center;";
+      row.innerHTML = `
+        <select class="cond-field" style="padding:7px 8px;border:1px solid var(--border);border-radius:7px;font-size:13px;">
+          <option value="subject" ${field === "subject" ? "selected" : ""}>主旨</option>
+          <option value="sender" ${field === "sender" ? "selected" : ""}>寄件人</option>
+          <option value="recipients" ${field === "recipients" ? "selected" : ""}>收件人</option>
+          <option value="body_text" ${field === "body_text" ? "selected" : ""}>內文</option>
+          <option value="attachment_names" ${field === "attachment_names" ? "selected" : ""}>附件檔名</option>
+          <option value="folder_name" ${field === "folder_name" ? "selected" : ""}>來源資料夾</option>
+          <option value="has_attachments" ${field === "has_attachments" ? "selected" : ""}>有附件</option>
+        </select>
+        <select class="cond-op" style="padding:7px 8px;border:1px solid var(--border);border-radius:7px;font-size:13px;">
+          <option value="contains" ${op === "contains" ? "selected" : ""}>包含</option>
+          <option value="not_contains" ${op === "not_contains" ? "selected" : ""}>不包含</option>
+          <option value="regex" ${op === "regex" ? "selected" : ""}>正則</option>
+        </select>
+        <input class="cond-val" type="text" placeholder="關鍵字（例如 報價單）" value="${esc(value)}" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" />
+        <button type="button" class="sm danger cond-remove" title="移除此條件">×</button>
+      `;
+
+      const fieldSel = row.querySelector(".cond-field");
+      const opSel = row.querySelector(".cond-op");
+      const valInput = row.querySelector(".cond-val");
+
+      function syncFieldMode() {
+        if (fieldSel.value === "has_attachments") {
+          opSel.innerHTML = `<option value="eq">為</option>`;
+          valInput.value = "true";
+          valInput.readOnly = true;
+          valInput.style.background = "#f1f5f9";
+          valInput.placeholder = "有附件";
+        } else {
+          if (opSel.value === "eq") {
+            opSel.innerHTML = `<option value="contains">包含</option><option value="not_contains">不包含</option><option value="regex">正則</option>`;
+          }
+          if (valInput.readOnly) {
+            valInput.value = "";
+            valInput.readOnly = false;
+            valInput.style.background = "#fff";
+            valInput.placeholder = "關鍵字（例如 報價單）";
+          }
+        }
+      }
+      fieldSel.onchange = syncFieldMode;
+      syncFieldMode();
+
+      row.querySelector(".cond-remove").onclick = () => {
+        if (wrap.querySelectorAll(".pol-cond-row").length > 1) row.remove();
+      };
+      wrap.appendChild(row);
+    }
+
+    function resetConditionRows() {
+      document.getElementById("polConditionsWrap").innerHTML = "";
+      addConditionRow();
+    }
+
+    document.getElementById("btnAddCondition").onclick = () => addConditionRow();
+
+    let cachedPolicies = [];
+    let editingPolicyId = null;
+
+    function exitPolicyEditMode() {
+      editingPolicyId = null;
+      document.getElementById("polName").value = "";
+      document.getElementById("polTag").value = "";
+      document.getElementById("polMatch").value = "ALL";
+      document.getElementById("btnAddPolicy").textContent = "新增並套用規則";
+      document.getElementById("btnCancelEditPolicy").style.display = "none";
+      resetConditionRows();
+    }
+
+    function startEditPolicy(id) {
+      const p = cachedPolicies.find(x => x.id === id);
+      if (!p) return;
+      editingPolicyId = id;
+      document.getElementById("polName").value = p.name || "";
+      document.getElementById("polMatch").value = (p.rule.match || "ALL").toUpperCase();
+      const firstAction = (p.rule.actions || [])[0] || {};
+      document.getElementById("polTag").value = firstAction.value || "";
+
+      const wrap = document.getElementById("polConditionsWrap");
+      wrap.innerHTML = "";
+      const conds = p.rule.conditions || [];
+      if (conds.length) {
+        conds.forEach(c => addConditionRow(c.field || "subject", c.op || "contains", c.field === "has_attachments" ? "true" : (c.value ?? "")));
+      } else {
+        addConditionRow();
+      }
+
+      document.getElementById("btnAddPolicy").textContent = "儲存修改並套用";
+      document.getElementById("btnCancelEditPolicy").style.display = "inline-block";
+    }
+
+    document.getElementById("btnCancelEditPolicy").onclick = () => exitPolicyEditMode();
+
+    async function loadPolicies() {
+      const list = await api("/api/policies");
+      cachedPolicies = list;
+      const el = document.getElementById("policyList");
+      if (!list.length) {
+        el.innerHTML = `<div style="color:#94a3b8;">尚未建立任何自動化分類規則。</div>`;
+        return;
+      }
+      el.innerHTML = list.map(p => {
+        const modeText = (p.rule.match || "ALL").toUpperCase() === "ANY" ? "任一條件 (OR)" : "全部條件 (AND)";
+        const joiner = (p.rule.match || "ALL").toUpperCase() === "ANY" ? " 或 " : " 且 ";
+        const condsText = (p.rule.conditions || []).map(c => {
+          const fl = FIELD_LABELS[c.field] || c.field;
+          if (c.field === "has_attachments") return `${fl}`;
+          const ol = OP_LABELS[c.op] || c.op;
+          return `${fl} ${ol} "${c.value}"`;
+        }).join(joiner);
+        const a = (p.rule.actions || [])[0] || {};
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9;">
+            <div>
+              <strong>${esc(p.name)}</strong> <span class="badge">${modeText}</span>
+              <div style="font-size:12px;color:#64748b;margin-top:2px;">
+                若 ${esc(condsText)} → 貼上標籤 #${esc(a.value)}
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="sm" onclick="startEditPolicy(${p.id})">編輯</button>
+              <button class="sm danger" onclick="deletePolicy(${p.id})">刪除</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function deletePolicy(id) {
+      await api(`/api/policies/${id}`, { method: "DELETE" });
+      if (editingPolicyId === id) exitPolicyEditMode();
+      await loadPolicies();
+    }
+
+    document.getElementById("btnPolicies").onclick = async () => {
+      exitPolicyEditMode();
+      await loadPolicies();
+      policyModal.showModal();
+    };
+
+    document.getElementById("btnAddPolicy").onclick = async () => {
+      const name = document.getElementById("polName").value.trim();
+      const tag = document.getElementById("polTag").value.trim();
+      const match = document.getElementById("polMatch").value;
+      const conditions = [];
+      document.querySelectorAll(".pol-cond-row").forEach(row => {
+        const field = row.querySelector(".cond-field").value;
+        const op = row.querySelector(".cond-op").value;
+        const rawVal = row.querySelector(".cond-val").value.trim();
+        if (field === "has_attachments") {
+          conditions.push({ field, op: "eq", value: true });
+        } else if (rawVal) {
+          conditions.push({ field, op, value: rawVal });
+        }
+      });
+
+      if (!name || !tag || !conditions.length) {
+        showToast("請填寫規則名稱、標籤與至少一個條件");
+        return;
+      }
+
+      const payload = {
+        name,
+        apply_existing: true,
+        rule: {
+          match,
+          conditions,
+          actions: [{ type: "add_tag", value: tag }],
+        },
+      };
+
+      const isEdit = editingPolicyId !== null;
+      const res = await api(isEdit ? `/api/policies/${editingPolicyId}` : "/api/policies", {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      exitPolicyEditMode();
+      await Promise.all([loadPolicies(), refreshSidebar(), loadMessages()]);
+      showToast(`${isEdit ? "已更新規則" : "已新增規則"}並套用舊信：掃描 ${res.processed} 封，命中 ${res.matched_messages} 封！`);
+    };
+
+    document.getElementById("btnBackfill").onclick = async () => {
+      const res = await api("/api/policies/backfill", { method: "POST" });
+      await Promise.all([refreshSidebar(), loadMessages()]);
+      showToast(`已掃描 ${res.processed} 封歷史信件，命中 ${res.matched_messages} 封`);
+    };
+
+    async function loadAutoSyncConfig() {
+      try {
+        const cfg = await api("/api/autosync");
+        const dot = document.getElementById("autoSyncDot");
+        const lbl = document.getElementById("autoSyncLabel");
+        const chk = document.getElementById("chkAutoSync");
+        const sel = document.getElementById("autoSyncInterval");
+        const info = document.getElementById("autoSyncInfo");
+
+        chk.checked = !!cfg.enabled;
+        if (cfg.interval_minutes) sel.value = String(cfg.interval_minutes);
+
+        if (cfg.enabled) {
+          dot.style.background = "#16a34a";
+          const mins = Number(cfg.interval_minutes || 30);
+          const human = mins >= 1440 ? "每天" : (mins >= 60 ? `每 ${mins / 60} 小時` : `每 ${mins} 分鐘`);
+          lbl.textContent = `自動同步：${human}`;
+          const lastTxt = cfg.last_run_at ? `上次：${cfg.last_run_at.slice(11, 16)} UTC` : "等待首次執行";
+          info.textContent = `已啟用（${lastTxt}）`;
+        } else {
+          dot.style.background = "#94a3b8";
+          lbl.textContent = "自動同步：關閉";
+          info.textContent = "";
+        }
+      } catch {}
+    }
+
+    document.getElementById("btnAutoSyncBadge").onclick = () => {
+      importModal.showModal();
+      loadOutlookAccounts();
+      loadAutoSyncConfig();
+    };
+
+    document.getElementById("btnSaveAutoSync").onclick = async () => {
+      const enabled = document.getElementById("chkAutoSync").checked;
+      const interval_minutes = Number(document.getElementById("autoSyncInterval").value || 30);
+      const accSel = document.getElementById("outlookAccount");
+      const account_email = accSel.value || "";
+      const source = accSel.selectedOptions?.[0]?.dataset?.source || "auto";
+      const folders = Array.from(document.querySelectorAll(".sync-folder-chk:checked")).map(c => c.value);
+
+      await api("/api/autosync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled,
+          interval_minutes,
+          account_email,
+          source,
+          folders,
+          limit: 200,
+        }),
+      });
+      await loadAutoSyncConfig();
+      showToast(enabled ? `已開啟自動同步（每 ${interval_minutes} 分鐘檢查新信）` : "已關閉定時自動同步");
+    };
+
+    let lastBgImported = -1;
+    async function pollBackgroundStatus() {
+      try {
+        const bg = await api("/api/background/status");
+        const el = document.getElementById("bgStatusBody");
+        const lines = [];
+
+        if (bg.sync && bg.sync.running) {
+          lines.push(`
+            <span style="color:var(--primary);font-weight:600;cursor:pointer;" onclick="document.getElementById('btnImport').click()">
+              ● 同步中：${bg.sync.processed}/${bg.sync.total || "?"}（${bg.sync.percent || 0}%）
+            </span>
+          `);
+          if (bg.sync.imported !== lastBgImported) {
+            lastBgImported = bg.sync.imported;
+            refreshSidebar();
+          }
+        } else {
+          lines.push(`<span style="color:#16a34a;">✓ 郵件同步待命中</span>`);
+        }
+
+        const idx = bg.indexer || {};
+        if (idx.pending_blobs > 0) {
+          lines.push(`
+            <span style="color:#d97706;font-weight:600;">
+              ● 附件內文索引：${idx.indexed_blobs}/${idx.total_blobs}（${idx.percent}%）${idx.current_file ? ` · ${esc(idx.current_file)}` : ""}
+            </span>
+          `);
+        } else if (idx.total_blobs > 0) {
+          lines.push(`<span style="color:#16a34a;">✓ 附件內文索引完成（${idx.total_blobs.toLocaleString()} 檔）</span>`);
+        } else {
+          lines.push(`<span style="color:#94a3b8;">尚無待索引附件</span>`);
+        }
+
+        el.innerHTML = lines.join(`<span class="status-sep">·</span>`);
+      } catch {}
+    }
+
+    // Settings modal (Data Directory & Hot Backup)
+    const settingsModal = document.getElementById("settingsModal");
+    document.getElementById("btnSettings").onclick = async () => {
+      try {
+        const s = await api("/api/settings/storage");
+        document.getElementById("settingsDataDir").value = s.active_data_dir || "";
+      } catch {}
+      settingsModal.showModal();
+    };
+
+    document.getElementById("btnOpenDataDir").onclick = async () => {
+      try {
+        await api("/api/settings/open-data-dir", { method: "POST" });
+      } catch (e) {
+        showToast(`無法打開資料夾：${e.message}`);
+      }
+    };
+
+    document.getElementById("btnSaveDataDir").onclick = async () => {
+      const data_dir = document.getElementById("settingsDataDir").value.trim();
+      const copy_existing = document.getElementById("chkCopyExisting").checked;
+      if (!data_dir) {
+        showToast("請輸入存放路徑");
+        return;
+      }
+      const btn = document.getElementById("btnSaveDataDir");
+      btn.disabled = true;
+      btn.textContent = copy_existing ? "正在複製並儲存..." : "儲存中...";
+      try {
+        const res = await api("/api/settings/storage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data_dir, copy_existing }),
+        });
+        showToast(
+          res.restart_required
+            ? `已更新存放路徑！請重新啟動 MailVault 即會切換至：${res.new_data_dir}`
+            : "路徑未變更"
+        );
+        settingsModal.close();
+      } catch (e) {
+        showToast(`更新失敗：${e.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "儲存存放路徑";
+      }
+    };
+
+    document.getElementById("btnRunBackup").onclick = async () => {
+      const dest_dir = document.getElementById("settingsBackupDir").value.trim();
+      if (!dest_dir) {
+        showToast("請輸入備份目標資料夾路徑");
+        return;
+      }
+      const btn = document.getElementById("btnRunBackup");
+      btn.disabled = true;
+      btn.textContent = "備份中，請稍候...";
+      try {
+        const res = await api("/api/settings/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dest_dir }),
+        });
+        showToast(`備份完成！已安全備份至：${res.backup_path}`);
+      } catch (e) {
+        showToast(`備份失敗：${e.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "立即執行安全備份";
+      }
+    };
+
+    async function checkAppUpdate() {
+      try {
+        const res = await api("/api/system/update-check");
+        if (res.ok && res.has_update && res.download_url) {
+          const link = document.getElementById("updateBadgeLink");
+          const btn = document.getElementById("updateBadgeBtn");
+          link.href = res.download_url;
+          btn.textContent = `✨ 下載新版 v${res.latest_version}`;
+          link.style.display = "inline-block";
+        }
+      } catch {}
+    }
+
+    // Init
+    updateNavActive();
+    Promise.all([refreshSidebar(), loadMessages(), loadAutoSyncConfig(), pollBackgroundStatus()]);
+    setTimeout(checkAppUpdate, 2000);
+    setInterval(pollBackgroundStatus, 2500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+[project]
+name = "mailvault"
+version = "0.3.0"
+description = "Local-First enterprise email archiving, deduplication, policy engine, and full-text search system."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "exchangelib>=5.4.0",
+    "zstandard>=0.23.0",
+    "click>=8.1.7",
+    "rich>=13.7.0",
+    "python-dotenv>=1.0.1",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "python-multipart>=0.0.12",
+    "pypdf>=5.1.0",
+    "python-docx>=1.1.2",
+    "openpyxl>=3.1.5",
+    "python-pptx>=1.0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+    "pyinstaller>=6.10.0",
+]
+
+[project.scripts]
+mailvault = "mailvault.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/mailvault"]

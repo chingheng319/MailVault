@@ -1,0 +1,22 @@
+# Python & uv
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Local credentials & vault data (NEVER commit!)
+.env
+vault_data/
+*.db
+*.db-shm
+*.db-wal
+*.eml
+*.eml.zst
+
+# OS
+.DS_Store
+Thumbs.db
